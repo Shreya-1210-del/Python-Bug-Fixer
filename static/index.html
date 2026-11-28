@@ -1,0 +1,84 @@
+<!doctype html><html lang=en><head><meta charset=utf-8><title>BugFixer</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#1e1e1e;color:#ccc;font:13px "Segoe UI",system-ui,sans-serif;overflow:hidden}
+#app{display:grid;height:100vh;grid-template-columns:48px 260px 1fr 330px;grid-template-rows:30px 1fr 22px}
+#title{grid-column:1/5;background:#3c3c3c;display:flex;align-items:center;padding:0 8px;gap:2px}
+#title b{flex:1;text-align:center;font-weight:400;margin-right:120px}.menu{padding:3px 8px;border-radius:4px;cursor:pointer}.menu:hover{background:#505050}
+#dd{display:none;position:fixed;background:#252526;border:1px solid #454545;z-index:9;min-width:170px;padding:4px 0;box-shadow:0 2px 8px #000a}#dd div{padding:5px 20px;cursor:pointer}#dd div:hover{background:#094771}
+#act{background:#333;display:flex;flex-direction:column}#act div{height:48px;display:grid;place-items:center;color:#858585;cursor:pointer;border-left:2px solid transparent}#act div.on{color:#fff;border-color:#fff}
+#side{background:#252526;overflow:auto}.sec{padding:8px 12px;font-size:11px;letter-spacing:.5px;color:#bbb}.row{padding:3px 12px;cursor:pointer;white-space:nowrap}.row.sel{background:#37373d}.row:hover{background:#2a2d2e}
+.tr{display:flex;align-items:center;gap:8px;padding:3px 14px}.tr i{margin-left:auto;font-style:normal;font-size:11px}.ok{color:#73c991}.bad{color:#f14c4c}
+#main{display:flex;flex-direction:column;min-width:0;min-height:0}#tabs{height:35px;background:#252526;display:flex}
+.tab{padding:0 14px;display:flex;align-items:center;gap:8px;background:#2d2d2d;color:#999;border-right:1px solid #252526;cursor:pointer}.tab.on{background:#1e1e1e;color:#fff}
+#hdr{display:none;height:28px;background:#1e1e1e}#hdr div{width:50%;padding:5px 16px;font-size:15px;color:#ddd}
+#wrap{flex:1;position:relative;min-height:0}#ed,#df{position:absolute;inset:0}#df{display:none}
+#panel{height:210px;border-top:1px solid #333;display:flex;flex-direction:column}#ptabs{display:flex;gap:18px;padding:8px 16px;font-size:12px;color:#999}#ptabs span{cursor:pointer;padding-bottom:3px}#ptabs .on{color:#fff;border-bottom:1px solid #007acc}
+#panel pre{flex:1;margin:0;padding:4px 16px;overflow:auto;font:13px Consolas,"Courier New",monospace;color:#ccc;display:none}#panel pre.on{display:block}
+#diag{background:#252526;border-left:1px solid #1e1e1e;overflow:auto;padding:0 14px 14px}#diag .h{padding:10px 0;font-size:14px}
+#diag hr{border:0;border-top:1px solid #3a3a3a;margin:12px 0}#diag button{width:100%;padding:10px;margin-top:8px;border:0;color:#fff;font-size:15px;cursor:pointer;background:#3a3d41}
+#diag button.pri{background:#0e70c0}#diag button:disabled{opacity:.45;cursor:default}.chk{padding:5px 0;font-size:14px}.small{margin-top:14px;font-size:12px;color:#999}.small select{background:#3c3c3c;color:#ccc;border:1px solid #555}
+#status{grid-column:1/5;background:#007acc;color:#fff;display:flex;align-items:center;gap:16px;padding:0 10px;font-size:12px}#status span:nth-child(3){margin-left:auto}
+</style></head><body>
+<div id=app>
+<div id=title><span class=menu onclick="menu(this,'File')">File</span><span class=menu onclick="menu(this,'Run')">Run</span><span class=menu onclick="menu(this,'Samples')">Samples</span><span class=menu onclick="menu(this,'Help')">Help</span><b>BugFixer</b></div>
+<div id=act><div class=on title=Explorer>&#128193;</div><div title="Run tests" onclick=runTests()>&#9879;</div><div title="Fix bugs" onclick=fixBugs()>&#128027;</div></div>
+<div id=side><div class=sec>EXPLORER</div><div id=tree></div><div class=sec>TEST RESULTS</div><div id=tr></div></div>
+<div id=main><div id=tabs></div><div id=hdr><div>Original</div><div>Fixed</div></div><div id=wrap><div id=ed></div><div id=df></div></div>
+<div id=panel><div id=ptabs><span data-p=probs>PROBLEMS</span><span data-p=out>OUTPUT</span><span class=on data-p=term>TERMINAL</span></div><pre id=probs></pre><pre id=out></pre><pre id=term class=on></pre></div></div>
+<div id=diag><div class=h>DIAGNOSIS</div><div id=root>Run the tests, then fix bugs.</div><hr><div id=att style="font-size:16px">&nbsp;</div><hr><div id=checks></div><hr>
+<button class=pri id=apply disabled onclick=applyFix()>&#10003; Apply Fix</button><button id=fixbtn onclick=fixBugs()>Fix Bugs</button><button onclick=runTests()>Run Tests</button>
+<div class=small>Fixer <select id=prov><option>auto</option><option>claude</option><option>local</option></select> &nbsp; Attempts <select id=natt><option>3</option><option>4</option><option>5</option></select></div></div>
+<div id=status><span id=pyv></span><span id=sbx></span><span id=pos>Ln 1, Col 1</span><span>UTF-8</span><span id=st>BugFixer: Starting</span></div></div>
+<div id=dd></div><input type=file id=up accept=.py multiple hidden>
+<script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const api=async(u,b,m)=>{const r=await fetch(u,{method:m||(b?'POST':'GET'),headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});const j=await r.json();if(!r.ok)throw new Error(typeof j.detail=='string'?j.detail:JSON.stringify(j.detail));return j};
+let S={files:{},tabs:[],open:null,fix:null,prov:'local'},M={},FM={},ed,df;
+const BASE='https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/';
+window.MonacoEnvironment={getWorkerUrl:()=>URL.createObjectURL(new Blob([`self.MonacoEnvironment={baseUrl:'${BASE}'};importScripts('${BASE}vs/base/worker/workerMain.js');`],{type:'text/javascript'}))};
+require.config({paths:{vs:BASE+'vs'}});require(['vs/editor/editor.main'],init);
+const log=m=>{$('#out').textContent+=new Date().toLocaleTimeString()+'  '+m+'\n'};
+const status=t=>$('#st').textContent='BugFixer: '+t+' ('+S.prov+')';
+const model=p=>M[p]||(M[p]=monaco.editor.createModel(S.files[p],'python'));
+const M2={};
+async function init(){
+ const o={theme:'vs-dark',automaticLayout:true,fontSize:14,fontFamily:'Consolas,"Courier New",monospace',scrollBeyondLastLine:false};
+ ed=monaco.editor.create($('#ed'),o);df=monaco.editor.createDiffEditor($('#df'),{...o,renderSideBySide:true,originalEditable:false,enableSplitViewResizing:false});
+ ed.onDidChangeCursorPosition(e=>$('#pos').textContent=`Ln ${e.position.lineNumber}, Col ${e.position.column}`);
+ ed.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.KeyS,saveAll);
+ Object.assign(M2,{File:[['Save all',saveAll],['Upload .py files…',()=>$('#up').click()],['Delete current file',delFile]],Run:[['Run tests',runTests],['Fix bugs',fixBugs]],Help:[['About',()=>alert('BugFixer: a fix only counts if every test passes when re-run.')]]});
+ await load();await runTests();
+}
+function menu(el,k){const dd=$('#dd'),r=el.getBoundingClientRect();dd.innerHTML='';(M2[k]||[]).forEach(([t,f])=>{const d=document.createElement('div');d.textContent=t;d.onclick=()=>{dd.style.display='none';f()};dd.append(d)});dd.style.left=r.left+'px';dd.style.top='30px';dd.style.display='block';event.stopPropagation()}
+document.addEventListener('click',()=>$('#dd').style.display='none');
+async function load(){const s=await api('/api/state');S.files=s.files;S.prov=s.provider;$('#pyv').textContent='Python '+s.python;$('#sbx').textContent='Sandbox: '+s.sandbox;
+ M2.Samples=s.samples.map(n=>[n,async()=>{await api('/api/sample/'+n,{});S.fix=null;S.tabs=[];S.open=null;Object.values(M).forEach(m=>m.dispose());M={};await load();await runTests()}]);
+ for(const p in M)if(!(p in S.files)){M[p].dispose();delete M[p]}else if(M[p].getValue()!==S.files[p])M[p].setValue(S.files[p]);
+ S.tabs=S.tabs.filter(p=>p in S.files);const first=Object.keys(S.files).find(p=>!p.includes('test'))||Object.keys(S.files)[0];
+ openFile(S.open in S.files?S.open:first);status('Ready')}
+function tree(){const d={};Object.keys(S.files).sort().forEach(p=>{const i=p.lastIndexOf('/'),k=i<0?'':p.slice(0,i);(d[k]=d[k]||[]).push(p)});
+ const it=(p,l)=>`<div class="row ${p==S.open?'sel':''}" style="padding-left:${14+l*14}px" onclick="openFile('${p}')">&#128013; ${p.split('/').pop()}</div>`;
+ let h='<div class=row style="font-weight:600">&#9662; BugFixer</div>'+(d['']||[]).map(p=>it(p,1)).join('');
+ Object.keys(d).filter(k=>k).forEach(k=>{h+=`<div class=row style="padding-left:20px">&#9662; ${k}</div>`+d[k].map(p=>it(p,2)).join('')});$('#tree').innerHTML=h}
+function openFile(p){if(!p)return;S.open=p;if(!S.tabs.includes(p))S.tabs.push(p);
+ $('#tabs').innerHTML=S.tabs.map(t=>`<div class="tab ${t==p?'on':''}" onclick="openFile('${t}')">&#128013; ${t.split('/').pop()}</div>`).join('');tree();
+ const fx=S.fix&&S.fix.fixed&&S.fix.fixed[p];$('#hdr').style.display=fx?'flex':'none';$('#df').style.display=fx?'block':'none';$('#ed').style.display=fx?'none':'block';
+ if(fx){FM[p]&&FM[p].dispose();FM[p]=monaco.editor.createModel(fx,'python');df.setModel({original:model(p),modified:FM[p]})}else ed.setModel(model(p))}
+async function saveAll(){for(const p in M){const v=M[p].getValue();if(v!==S.files[p]){await api('/api/file',{path:p,content:v},'PUT');S.files[p]=v;log('saved '+p)}}}
+async function delFile(){if(S.open&&confirm('Delete '+S.open+'?')){await api('/api/file?path='+encodeURIComponent(S.open),null,'DELETE');M[S.open].dispose();delete M[S.open];await load()}}
+$('#up').onchange=async e=>{for(const f of e.target.files){const p=f.name.startsWith('test_')?'tests/'+f.name:f.name;await api('/api/file',{path:p,content:await f.text()},'PUT')}await load()};
+document.querySelectorAll('#ptabs span').forEach(s=>s.onclick=()=>{document.querySelectorAll('#ptabs span,#panel pre').forEach(x=>x.classList.remove('on'));s.classList.add('on');$('#'+s.dataset.p).classList.add('on')});
+function showRun(r){const t=r.tests;$('#tr').innerHTML=t.map(x=>{const g=x.status=='PASSED';return `<div class=tr><span class=${g?'ok':'bad'}>${g?'&#10003;':'&#10005;'}</span>${esc(x.name)}<i class=${g?'ok':'bad'}>${x.status}</i></div>`}).join('')||'<div class=tr>No tests found</div>';
+ $('#term').textContent='$ pytest -q\n'+r.output;$('#probs').textContent=r.ruff.length?r.ruff.join('\n'):'No problems found by ruff.'}
+async function runTests(){try{await saveAll();status('Running tests');const r=await api('/api/run',{});showRun(r);log(r.ok?'all tests pass':'tests failing');status('Ready')}catch(e){log(e.message);status('Error')}}
+async function fixBugs(){try{await saveAll();status('Fixing');$('#root').textContent='Working…';$('#apply').disabled=true;
+ const r=await api('/api/fix',{provider:$('#prov').value,attempts:+$('#natt').value});S.fix=r;showRun(r.baseline);showFix(r);log('fix: '+r.status);status('Ready')}
+ catch(e){$('#root').textContent=e.message;log(e.message);status('Error')}}
+function showFix(r){$('#root').textContent=(r.status=='fixed'?'Root cause: ':'')+r.root_cause;const last=r.attempts[r.attempts.length-1];
+ $('#att').textContent=r.provider=='claude'&&last?`Attempt ${last.n} of ${r.max_attempts}`:r.status=='fixed'?'Verified fix':'';
+ const a=r.after||r.baseline,p=a.tests.filter(t=>t.status=='PASSED').length,c=(ok,t)=>`<div class=chk><span class=${ok?'ok':'bad'}>${ok?'&#10003;':'&#10005;'}</span> ${t}</div>`;
+ $('#checks').innerHTML=c(!a.ruff.length,'ruff '+(a.ruff.length?'found '+a.ruff.length+' issue(s)':'passed'))+c(a.ok,`pytest ${p}/${a.tests.length} passed`);
+ $('#apply').disabled=r.status!='fixed';$('#fixbtn').textContent='Retry';const f=Object.keys(r.fixed||{})[0];if(f)openFile(f);else openFile(S.open)}
+async function applyFix(){if(!S.fix||S.fix.status!='fixed')return;await api('/api/apply',{files:S.fix.fixed});log('applied fix');S.fix=null;$('#apply').disabled=true;await load();await runTests();$('#root').textContent='Fix applied.'}
+</script></body></html>
